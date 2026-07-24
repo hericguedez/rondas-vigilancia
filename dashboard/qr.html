@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rondas — Generar QR de secciones</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 24px; color: #0f172a; }
+    h1 { font-size: 20px; }
+    .controls { margin-bottom: 20px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    input { padding: 8px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; }
+    button { padding: 8px 14px; border: none; border-radius: 8px; background: #2563eb; color: #fff; cursor: pointer; }
+    .grid { display: flex; flex-wrap: wrap; gap: 16px; }
+    .card { border: 1px solid #cbd5e1; border-radius: 12px; padding: 16px; text-align: center; width: 220px; page-break-inside: avoid; }
+    .card h2 { font-size: 28px; margin: 8px 0 4px; letter-spacing: 2px; }
+    .card p { color: #64748b; font-size: 13px; margin: 0 0 8px; }
+    @media print { .controls { display: none; } .card { border-color: #000; } }
+  </style>
+</head>
+<body>
+  <h1>🖨️ Códigos QR de secciones</h1>
+  <p>El QR contiene solo el <b>código de la sección</b> (lo mismo que la columna <code>codigo_seccion</code> en la hoja Secciones). Generalos, imprimí esta página y pegá cada QR en su lugar.</p>
+
+  <div class="controls">
+    <input id="codigos" size="40" value="A1, A2, A3" placeholder="A1, A2, A3, ..." />
+    <button onclick="generar()">Generar</button>
+    <button onclick="window.print()">Imprimir</button>
+    <span style="color:#64748b;font-size:13px">(separá los códigos con coma)</span>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+  <script>
+    function generar() {
+      const grid = document.getElementById('grid');
+      grid.innerHTML = '';
+      const codigos = document.getElementById('codigos').value.split(',').map(s => s.trim()).filter(Boolean);
+      codigos.forEach((cod) => {
+        const qr = qrcode(0, 'M');
+        qr.addData(cod);
+        qr.make();
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML = qr.createImgTag(6, 8) + `<h2>${cod}</h2><p>Escaneá para registrar la ronda</p>`;
+        grid.appendChild(card);
+      });
+    }
+    generar();
+  </script>
+</body>
+</html>

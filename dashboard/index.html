@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rondas — Panel del supervisor</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg:#EEF2F7; --surface:#FFFFFF; --surfaceAlt:#F6F8FB; --border:#E3E8EF;
+      --text:#1B2433; --muted:#6B7686; --faint:#9AA3B2;
+      --primary:#3E7BF5; --primarySoft:rgba(62,123,245,0.10); --primaryDark:#2C5ED1;
+      --success:#16A34A; --successSoft:rgba(22,163,74,0.10);
+      --warning:#D97706; --warningSoft:rgba(217,119,6,0.10);
+      --danger:#DC2626; --dangerSoft:rgba(220,38,38,0.10);
+      --track:#EEF1F6;
+      --shadow:0 1px 2px rgba(16,24,40,0.04), 0 1px 3px rgba(16,24,40,0.06);
+    }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--text); }
+
+    header { padding:16px 24px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; background:var(--surface); border-bottom:1px solid var(--border); }
+    header .titulo { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+    header .logo { width:36px; height:36px; border-radius:10px; background:var(--primary); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:15px; flex:none; }
+    header h1 { font-size:17px; margin:0; letter-spacing:.1px; font-weight:700; }
+    header .acciones { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .meta { color:var(--muted); font-size:12px; }
+
+    .badge { font-size:11px; font-weight:700; padding:5px 10px; border-radius:999px; letter-spacing:.3px; }
+    .badge-demo { background:var(--warningSoft); color:var(--warning); border:1px solid rgba(217,119,6,0.28); }
+    .badge-live { background:var(--successSoft); color:var(--success); border:1px solid rgba(22,163,74,0.28); }
+
+    button { background:var(--primary); color:#fff; border:none; border-radius:9px; padding:9px 15px; font-size:13px; cursor:pointer; font-weight:600; }
+    button.ghost { background:var(--surface); color:var(--text); border:1px solid var(--border); }
+    button.ghost:hover { background:var(--surfaceAlt); }
+    button:hover { filter:brightness(1.06); }
+    button:disabled { opacity:.55; cursor:default; filter:none; }
+
+    .layout { display:grid; grid-template-columns:1.3fr 1fr; gap:16px; padding:20px 24px; max-width:1440px; margin:0 auto; }
+    @media (max-width: 980px) { .layout { grid-template-columns:1fr; } }
+    .col { display:flex; flex-direction:column; gap:16px; min-width:0; }
+
+    .panel { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:18px; box-shadow:var(--shadow); }
+    .panel h2 { font-size:13px; margin:0 0 14px; color:var(--text); font-weight:700; text-transform:uppercase; letter-spacing:.4px; }
+    .panel h2 .hint { color:var(--faint); font-weight:500; font-size:11px; margin-left:6px; text-transform:none; letter-spacing:0; }
+
+    #map { height:340px; border-radius:14px; overflow:hidden; border:1px solid var(--border); }
+    .leaflet-div-icon { background:transparent; border:none; }
+
+    .kpis { display:grid; grid-template-columns:repeat(5,1fr); gap:12px; margin:20px 24px 0; max-width:1440px; margin-left:auto; margin-right:auto; }
+    @media (max-width:720px){ .kpis{ grid-template-columns:repeat(2,1fr);} }
+    .kpi { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:14px 16px; box-shadow:var(--shadow); }
+    .kpi b { display:block; font-size:22px; font-weight:800; }
+    .kpi span { color:var(--muted); font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.3px; }
+    .kpi.tone-danger b { color:var(--danger); }
+    .kpi.tone-warning b { color:var(--warning); }
+
+    .sec { background:var(--surfaceAlt); border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin-bottom:8px; display:flex; align-items:center; gap:12px; }
+    .sec .info { flex:1; min-width:0; }
+    .sec .info b { display:block; font-size:13px; }
+    .sec .info span { color:var(--muted); font-size:11.5px; }
+
+    .dot { width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:5px; flex:none; }
+    .dot-verde { background:var(--success); }
+    .dot-amarillo { background:var(--warning); }
+    .dot-rojo { background:var(--danger); }
+
+    .avatar { width:30px; height:30px; border-radius:9px; flex:none; display:flex; align-items:center; justify-content:center; color:#fff; font-size:11px; font-weight:700; }
+    .av-0 { background:#3E7BF5; } .av-1 { background:#7C5CFC; } .av-2 { background:#12B3A8; }
+    .av-3 { background:#F5A524; } .av-4 { background:#F0483B; } .av-5 { background:#0EA5E9; }
+
+    .rank-row { display:flex; align-items:center; gap:10px; padding:7px 0; }
+    .rank-row .pos { width:16px; color:var(--faint); font-size:11px; flex:none; font-weight:700; }
+    .rank-row .label { width:112px; font-size:12.5px; color:var(--text); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:none; }
+    .rank-row .barwrap { flex:1; background:var(--track); height:9px; border-radius:5px; overflow:hidden; }
+    .rank-row .bar { display:block; height:100%; border-radius:5px; background:var(--primary); transition:width .3s; }
+    .rank-row .value { display:flex; flex-direction:column; align-items:flex-end; gap:3px; width:88px; flex:none; }
+    .rank-row .value-num { font-size:11px; color:var(--muted); font-weight:600; white-space:nowrap; }
+    .pill-danger { font-size:10px; font-weight:700; color:var(--danger); background:var(--dangerSoft); border-radius:999px; padding:2px 8px; white-space:nowrap; }
+    .rank-row:hover .barwrap { filter:brightness(0.94); cursor:default; }
+    .rank-empty { color:var(--faint); font-size:12px; padding:6px 0; }
+
+    .hora-chart { display:flex; align-items:flex-end; gap:3px; height:90px; margin-top:4px; }
+    .hora-bar { flex:1; background:var(--primary); border-radius:3px 3px 0 0; min-height:2px; opacity:.45; cursor:default; }
+    .hora-bar:hover { opacity:.85; }
+    .hora-bar.critica { background:var(--danger); opacity:.9; }
+    .hora-labels { display:flex; gap:3px; margin-top:4px; }
+    .hora-labels span { flex:1; text-align:center; font-size:9px; color:var(--faint); }
+
+    .evento { border-bottom:1px solid var(--border); padding:9px 0; font-size:12px; }
+    .evento:last-child { border-bottom:none; }
+    .evento .linea1 { display:flex; justify-content:space-between; gap:8px; }
+    .evento .quien { color:var(--text); font-weight:600; }
+    .evento .hora { color:var(--faint); font-size:11px; flex:none; }
+    .evento .detalle { color:var(--muted); margin-top:2px; }
+    .lista-scroll { max-height:340px; overflow-y:auto; }
+
+    .legend { font-size:11.5px; color:var(--muted); margin-top:10px; line-height:1.6; }
+
+    /* ---- Galería de fotos ---- */
+    .filtros-fotos { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin-bottom:14px; }
+    @media (max-width:900px){ .filtros-fotos{ grid-template-columns:repeat(2,1fr);} }
+    .filtros-fotos select, .filtros-fotos input {
+      border:1px solid var(--border); background:var(--surfaceAlt); border-radius:8px;
+      padding:7px 9px; font-size:12px; color:var(--text); width:100%;
+    }
+    .foto-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px,1fr)); gap:10px; max-height:420px; overflow-y:auto; padding-right:2px; }
+    .foto-card { border:1px solid var(--border); border-radius:10px; overflow:hidden; cursor:pointer; background:var(--surfaceAlt); position:relative; }
+    .foto-card:hover { border-color:var(--primary); }
+    .foto-card img { width:100%; height:96px; object-fit:cover; display:block; background:var(--track); }
+    .foto-card .meta { padding:6px 8px; }
+    .foto-card .meta b { display:block; color:var(--text); font-size:11px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .foto-card .meta span { display:block; color:var(--muted); font-size:10px; }
+    .foto-card .flag-mini { position:absolute; top:6px; right:6px; width:18px; height:18px; border-radius:50%; background:var(--danger); display:flex; align-items:center; justify-content:center; box-shadow:0 1px 3px rgba(0,0,0,0.3); }
+    .foto-card .flag-mini svg { width:10px; height:10px; }
+
+    /* ---- Timeline de jornada ---- */
+    .full-wrap { padding:0 24px 20px; max-width:1440px; margin:0 auto; }
+    .timeline-select-row { display:flex; align-items:center; gap:12px; margin-bottom:8px; flex-wrap:wrap; }
+    .timeline-select-row select { border:1px solid var(--border); background:var(--surfaceAlt); border-radius:8px; padding:8px 10px; font-size:12.5px; color:var(--text); min-width:260px; }
+    .timeline-track { position:relative; height:44px; margin:26px 12px 0; background:var(--track); border-radius:3px; }
+    .timeline-punto {
+      position:absolute; top:50%; width:28px; height:28px; margin-left:-14px; margin-top:-14px;
+      border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer;
+      border:2px solid var(--surface); box-shadow:0 1px 3px rgba(16,24,40,0.25); transition:transform .15s;
+    }
+    .timeline-punto:hover { transform:scale(1.15); }
+    .timeline-punto svg { width:13px; height:13px; }
+    .timeline-punto.tp-verde { background:var(--success); }
+    .timeline-punto.tp-amarillo { background:var(--warning); }
+    .timeline-punto.tp-rojo { background:var(--danger); }
+    .timeline-punto.seleccionado { box-shadow:0 0 0 3px var(--primarySoft), 0 1px 3px rgba(16,24,40,0.25); }
+    .timeline-flag { position:absolute; top:-6px; right:-6px; width:16px; height:16px; border-radius:50%; background:var(--danger); border:2px solid var(--surface); display:flex; align-items:center; justify-content:center; }
+    .timeline-flag svg { width:8px; height:8px; }
+    .timeline-horas { position:relative; height:18px; margin:6px 12px 0; }
+    .timeline-horas span { position:absolute; top:0; transform:translateX(-50%); font-size:10px; color:var(--faint); }
+    #timelineWrap { position:relative; }
+    .cluster-count { color:#fff; font-size:12px; font-weight:800; }
+    .cluster-pop {
+      position:absolute; background:var(--surface); border:1px solid var(--border); border-radius:10px;
+      box-shadow:0 10px 24px rgba(16,24,40,0.22); padding:6px; z-index:30; min-width:210px; max-width:270px;
+    }
+    .cluster-pop.oculto { display:none; }
+    .cluster-pop .fila { display:flex; align-items:center; gap:8px; padding:7px 9px; border-radius:8px; cursor:pointer; font-size:12px; color:var(--text); }
+    .cluster-pop .fila:hover { background:var(--surfaceAlt); }
+    .timeline-detalle { margin-top:22px; border-top:1px solid var(--border); padding-top:16px; display:flex; gap:16px; flex-wrap:wrap; }
+    .timeline-detalle img { width:200px; height:140px; object-fit:cover; border-radius:10px; border:1px solid var(--border); flex:none; }
+    .timeline-detalle .info { flex:1; min-width:220px; }
+    .timeline-detalle .info h3 { margin:0 0 6px; font-size:14px; }
+    .timeline-detalle .info p { margin:0 0 4px; font-size:12.5px; color:var(--muted); }
+
+    /* ---- Asistente inteligente ---- */
+    .chat-log { display:flex; flex-direction:column; gap:10px; max-height:260px; overflow-y:auto; margin-bottom:12px; padding-right:2px; }
+    .chat-empty { color:var(--faint); font-size:12px; }
+    .burbuja { border-radius:12px; padding:9px 12px; font-size:13px; line-height:1.45; max-width:92%; }
+    .burbuja-user { align-self:flex-end; background:var(--primary); color:#fff; border-bottom-right-radius:4px; }
+    .burbuja-ia { align-self:flex-start; background:var(--surfaceAlt); border:1px solid var(--border); color:var(--text); border-bottom-left-radius:4px; white-space:pre-line; }
+    .burbuja-error { align-self:flex-start; background:var(--dangerSoft); border:1px solid rgba(220,38,38,0.25); color:var(--danger); border-bottom-left-radius:4px; white-space:pre-line; }
+    .chat-form { display:flex; gap:8px; }
+    .chat-form input { flex:1; border:1px solid var(--border); background:var(--surfaceAlt); border-radius:9px; padding:10px 12px; font-size:13px; color:var(--text); }
+    .chat-form input:focus { outline:2px solid var(--primarySoft); border-color:var(--primary); }
+    .chat-nota { color:var(--faint); font-size:10.5px; margin-top:8px; }
+    .chat-sugerencias { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+    .chat-sugerencias button { background:var(--surfaceAlt); color:var(--muted); border:1px solid var(--border); font-weight:500; padding:6px 10px; font-size:11.5px; }
+    .chat-sugerencias button:hover { background:var(--primarySoft); color:var(--primary); border-color:var(--primary); }
+
+    /* ---- Modal informe técnico ---- */
+    /* z-index bien alto: los controles internos de Leaflet (zoom, atribución) usan z-index:1000 y se filtran encima de cualquier overlay con un z-index más bajo. */
+    .overlay { position:fixed; inset:0; background:rgba(16,24,40,0.45); display:flex; align-items:flex-start; justify-content:center; padding:32px 16px; overflow-y:auto; z-index:9999; }
+    .overlay.oculto { display:none; }
+    .modal { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:24px; max-width:760px; width:100%; box-shadow:0 20px 40px rgba(16,24,40,0.18); }
+    .modal header.modal-head { border-bottom:none; padding:0 0 14px; background:transparent; }
+    .modal h2.titulo-informe { font-size:18px; margin:0 0 4px; }
+    .modal .rango { color:var(--muted); font-size:12px; }
+    .modal .cerrar { background:none; color:var(--muted); font-size:20px; padding:4px 8px; line-height:1; }
+    .hallazgos { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:16px 0; }
+    @media (max-width:640px){ .hallazgos{ grid-template-columns:1fr; } }
+    .hallazgo { background:var(--surfaceAlt); border:1px solid var(--border); border-radius:10px; padding:12px; }
+    .hallazgo span.k { display:block; color:var(--faint); font-size:10.5px; text-transform:uppercase; letter-spacing:.4px; margin-bottom:4px; font-weight:700; }
+    .hallazgo span.v { display:block; font-size:14px; font-weight:700; }
+    table.tabla-informe { width:100%; border-collapse:collapse; margin:10px 0 18px; font-size:12px; }
+    table.tabla-informe th, table.tabla-informe td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--border); }
+    table.tabla-informe th { color:var(--faint); font-weight:700; font-size:10.5px; text-transform:uppercase; letter-spacing:.3px; }
+    .modal h3 { font-size:13px; margin:18px 0 6px; }
+    .pie-informe { color:var(--faint); font-size:11px; margin-top:10px; }
+
+    @media print {
+      header, .kpis, .layout, .full-wrap { display:none !important; }
+      .overlay { position:static; inset:auto; padding:0; background:#fff; }
+      .modal { border:none; max-width:none; box-shadow:none; margin:0; }
+      .modal .cerrar, .modal .btn-imprimir { display:none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="titulo">
+      <div class="logo">RV</div>
+      <h1>Rondas — Panel del supervisor</h1>
+      <span id="badgeFuente" class="badge badge-demo">DATOS DE DEMOSTRACIÓN</span>
+    </div>
+    <div class="acciones">
+      <span class="meta" id="meta">Cargando…</span>
+      <button class="ghost" id="btnFuente" onclick="alternarFuente()">Ver datos reales</button>
+      <button class="ghost" onclick="cargarTodo()">Actualizar</button>
+      <button onclick="abrirInforme()">Informe técnico</button>
+    </div>
+  </header>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="layout">
+    <div class="col">
+      <div class="panel" style="padding:0; overflow:hidden;">
+        <div id="map"></div>
+      </div>
+      <div class="panel">
+        <h2>Secciones — cobertura de hoy</h2>
+        <div id="secciones"></div>
+        <div class="legend">
+          <span class="dot dot-verde"></span>Todo OK &nbsp;
+          <span class="dot dot-amarillo"></span>Alerta &nbsp;
+          <span class="dot dot-rojo"></span>Alerta grave
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Fotos de las rondas <span class="hint">evidencia capturada por los guardias — filtra también la línea de tiempo, abajo</span></h2>
+        <div class="filtros-fotos">
+          <select id="filtroGuardia" onchange="aplicarFiltros()"><option value="">Todos los guardias</option></select>
+          <select id="filtroSeccion" onchange="aplicarFiltros()"><option value="">Todas las áreas</option></select>
+          <select id="filtroCategoria" onchange="aplicarFiltros()"><option value="">Todas las categorías</option></select>
+          <input id="filtroFecha" type="date" onchange="aplicarFiltros()" />
+          <select id="filtroHora" onchange="aplicarFiltros()"><option value="">Todas las horas</option></select>
+        </div>
+        <div class="foto-grid" id="fotoGrid"></div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="panel">
+        <h2>Asistente inteligente <span class="hint">responde sobre los datos reales del backend</span></h2>
+        <div class="chat-sugerencias">
+          <button onclick="preguntarSugerida('¿Qué guardia tiene más problemas?')">¿Qué guardia tiene más problemas?</button>
+          <button onclick="preguntarSugerida('¿Qué área requiere más atención?')">¿Qué área requiere más atención?</button>
+          <button onclick="preguntarSugerida('¿En qué horario pasan más cosas?')">¿En qué horario pasan más cosas?</button>
+        </div>
+        <div class="chat-log" id="chatLog">
+          <div class="chat-empty">Preguntá algo como “¿qué guardia tiene más alertas rojas?” o “¿hay algún patrón los fines de semana?”.</div>
+        </div>
+        <form class="chat-form" id="chatForm" onsubmit="return enviarPregunta(event)">
+          <input id="chatInput" type="text" placeholder="Escribí tu pregunta…" maxlength="300" />
+          <button type="submit" id="chatBtn">Preguntar</button>
+        </form>
+        <div class="chat-nota">Solo funciona con "Ver datos reales" activado — así los números coinciden con el resto del panel.</div>
+      </div>
+      <div class="panel">
+        <h2>Guardias con más incidencias <span class="hint">últimos 30 días</span></h2>
+        <div id="rankGuardias"></div>
+      </div>
+      <div class="panel">
+        <h2>Áreas con más eventos <span class="hint">últimos 30 días</span></h2>
+        <div id="rankAreas"></div>
+      </div>
+      <div class="panel">
+        <h2>Incidentes por horario <span class="hint">0h – 23h, todos los días</span></h2>
+        <div id="horaWrap">
+          <div class="hora-chart" id="horaChart"></div>
+          <div class="hora-labels" id="horaLabels"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Categorías más frecuentes</h2>
+        <div id="rankCategorias"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="full-wrap">
+    <div class="panel">
+      <h2>Línea de tiempo de la jornada <span class="hint">seleccioná una jornada para ver su recorrido, hora a hora</span></h2>
+      <div class="timeline-select-row">
+        <select id="selectJornada" onchange="cargarJornadaDetalle(this.value)"></select>
+        <span class="meta" id="timelineMeta"></span>
+      </div>
+      <div id="timelineWrap">
+        <div class="rank-empty">Seleccioná una jornada para ver la línea de tiempo.</div>
+      </div>
+      <div id="timelineDetalle"></div>
+    </div>
+  </div>
+
+  <div class="overlay oculto" id="overlayFoto">
+    <div class="modal" style="max-width:640px;">
+      <header class="modal-head" style="display:flex; justify-content:space-between; align-items:flex-start;">
+        <div>
+          <h2 class="titulo-informe" id="fotoModalTitulo">Foto</h2>
+          <div class="rango" id="fotoModalSub"></div>
+        </div>
+        <button class="cerrar" onclick="cerrarFotoModal()">✕</button>
+      </header>
+      <img id="fotoModalImg" src="" alt="Foto de la ronda" style="width:100%; border-radius:12px; border:1px solid var(--border); display:block;" />
+      <div class="pie-informe" id="fotoModalNota"></div>
+    </div>
+  </div>
+
+  <div class="overlay oculto" id="overlayInforme">
+    <div class="modal">
+      <header class="modal-head" style="display:flex; justify-content:space-between; align-items:flex-start;">
+        <div>
+          <h2 class="titulo-informe">Informe técnico — Hallazgos principales</h2>
+          <div class="rango" id="rangoInforme"></div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="ghost btn-imprimir" onclick="window.print()">Imprimir / Guardar PDF</button>
+          <button class="cerrar" onclick="cerrarInforme()">✕</button>
+        </div>
+      </header>
+
+      <div class="hallazgos" id="hallazgos"></div>
+
+      <h3>Por guardia</h3>
+      <table class="tabla-informe">
+        <thead><tr><th>Guardia</th><th>Check-ins</th><th>Novedades</th><th>Alertas rojas</th><th>Alertas amarillas</th></tr></thead>
+        <tbody id="tablaGuardias"></tbody>
+      </table>
+
+      <h3>Por área</h3>
+      <table class="tabla-informe">
+        <thead><tr><th>Área</th><th>Check-ins</th><th>Novedades</th><th>Alertas rojas</th><th>Alertas amarillas</th></tr></thead>
+        <tbody id="tablaAreas"></tbody>
+      </table>
+
+      <h3>Eventos con novedad</h3>
+      <table class="tabla-informe">
+        <thead><tr><th>Fecha/hora</th><th>Guardia</th><th>Área</th><th>Categoría</th><th>Alerta</th></tr></thead>
+        <tbody id="tablaEventos"></tbody>
+      </table>
+
+      <div class="pie-informe" id="pieInforme"></div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="config.js"></script>
+  <script src="demoData.js"></script>
+  <script>
+    let map, capaMarcadores;
+    let modoDemo = true;
+    let ultimoMapa = null, ultimaAnalitica = null;
+    let preguntandoIA = false;
+
+    const LABELS_CATEGORIA = {
+      intento_robo: 'Intento de robo', puerta_abierta: 'Puerta abierta', luces_encendidas: 'Luces encendidas',
+      aire_encendido: 'Aire encendido', equipos_encendidos: 'Equipos/PC encendidos',
+      persona_no_autorizada: 'Persona no autorizada', dano_infraestructura: 'Daño en infraestructura', otro: 'Otro',
+    };
+    function labelCategoria(t) { return LABELS_CATEGORIA[t] || t; }
+    function iniciales(nombre) { return nombre.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase(); }
+
+    function initMap() {
+      map = L.map('map').setView([-34.6037, -58.3816], 16);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19, attribution: '© OpenStreetMap'
+      }).addTo(map);
+      capaMarcadores = L.layerGroup().addTo(map);
+    }
+
+    function colorProgreso(p) {
+      if (p.completa) return '#16A34A';
+      if (p.progreso >= 0.66) return '#22C55E';
+      if (p.progreso >= 0.33) return '#4ADE80';
+      if (p.progreso > 0) return '#86EFAC';
+      return '#CBD5E1';
+    }
+
+    function anilloSVG(p) {
+      const r = 20, c = 2 * Math.PI * r, frac = Math.min(1, p.progreso);
+      const offset = c * (1 - frac);
+      const color = colorProgreso(p);
+      const borde = p.alerta === 'rojo' ? '#DC2626' : 'rgba(27,36,51,0.15)';
+      return `
+        <svg width="52" height="52" viewBox="0 0 52 52">
+          <circle cx="26" cy="26" r="24" fill="#1B2433" stroke="${borde}" stroke-width="2"/>
+          <circle cx="26" cy="26" r="${r}" fill="none" stroke="#3A4557" stroke-width="5"/>
+          <circle cx="26" cy="26" r="${r}" fill="none" stroke="${color}" stroke-width="5"
+            stroke-dasharray="${c}" stroke-dashoffset="${offset}" stroke-linecap="round"
+            transform="rotate(-90 26 26)"/>
+          <text x="26" y="30" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">${p.hechas}/${p.requeridas}</text>
+        </svg>`;
+    }
+
+    function kpi(valor, label, tone) {
+      return `<div class="kpi${tone ? ' tone-' + tone : ''}"><b>${valor}</b><span>${label}</span></div>`;
+    }
+
+    function renderRanking(elId, lista) {
+      const el = document.getElementById(elId);
+      if (!lista.length) { el.innerHTML = '<div class="rank-empty">Sin datos en el período.</div>'; return; }
+      const top = lista.slice(0, 6);
+      const max = Math.max(...top.map((i) => i.novedades + i.rojas * 2), 1);
+      el.innerHTML = top.map((item, idx) => {
+        const valor = item.novedades + item.rojas * 2;
+        const pct = Math.round((valor / max) * 100);
+        return `<div class="rank-row" title="${item.nombre}: ${item.novedades} novedades, ${item.rojas} alertas rojas, ${item.amarillas} amarillas">
+          <span class="pos">${idx + 1}</span>
+          <span class="avatar av-${idx % 6}">${iniciales(item.nombre)}</span>
+          <span class="label">${item.nombre}</span>
+          <span class="barwrap"><span class="bar" style="width:${Math.max(pct, valor > 0 ? 4 : 0)}%"></span></span>
+          <span class="value">
+            <span class="value-num">${item.novedades} novedades</span>
+            ${item.rojas > 0 ? `<span class="pill-danger">${item.rojas} roja${item.rojas > 1 ? 's' : ''}</span>` : ''}
+          </span>
+        </div>`;
+      }).join('');
+    }
+
+    function renderHoraChart(heatmap) {
+      const totalIncidentes = heatmap.reduce((s, h) => s + h.incidentes, 0);
+      const wrap = document.getElementById('horaWrap');
+      if (totalIncidentes === 0) {
+        wrap.innerHTML = '<div class="rank-empty">Sin incidentes registrados en el período.</div>';
+        return;
+      }
+      wrap.innerHTML = '<div class="hora-chart" id="horaChart"></div><div class="hora-labels" id="horaLabels"></div>';
+
+      const max = Math.max(...heatmap.map((h) => h.incidentes), 1);
+      const horaCritica = heatmap.slice().sort((a, b) => b.incidentes - a.incidentes)[0];
+      const chart = document.getElementById('horaChart');
+      chart.innerHTML = heatmap.map((h) => {
+        const alturaPct = Math.max(Math.round((h.incidentes / max) * 100), h.incidentes > 0 ? 6 : 2);
+        const critica = horaCritica && h.incidentes > 0 && h.hora === horaCritica.hora && h.incidentes === horaCritica.incidentes;
+        return `<div class="hora-bar${critica ? ' critica' : ''}" style="height:${alturaPct}%" title="${String(h.hora).padStart(2, '0')}:00 — ${h.incidentes} incidente(s) / ${h.checkins} check-ins"></div>`;
+      }).join('');
+      document.getElementById('horaLabels').innerHTML = heatmap.map((h) => h.hora % 3 === 0 ? `<span>${h.hora}h</span>` : '<span></span>').join('');
+    }
+
+    function renderCategorias(top) {
+      const el = document.getElementById('rankCategorias');
+      if (!top.length) { el.innerHTML = '<div class="rank-empty">Sin novedades registradas.</div>'; return; }
+      const max = top[0].ocurrencias || 1;
+      el.innerHTML = top.slice(0, 8).map((c, idx) => `
+        <div class="rank-row" title="${labelCategoria(c.tipo)}: ${c.ocurrencias} veces">
+          <span class="pos">${idx + 1}</span>
+          <span class="label" style="width:150px">${labelCategoria(c.tipo)}</span>
+          <span class="barwrap"><span class="bar" style="width:${Math.round((c.ocurrencias / max) * 100)}%"></span></span>
+          <span class="value">${c.ocurrencias}</span>
+        </div>`).join('');
+    }
+
+    function renderMapa(data) {
+      capaMarcadores.clearLayers();
+      const bounds = [];
+      let listaHtml = '';
+
+      data.puntos.forEach((p) => {
+        listaHtml += `<div class="sec">${anilloSVG(p)}<div class="info"><b>${p.nombre}</b>` +
+          `<span>${p.codigo_seccion} · ${p.hechas}/${p.requeridas} pasadas` +
+          (p.alerta === 'rojo' ? ' · <span class="dot dot-rojo"></span>alerta grave' : p.alerta === 'amarillo' ? ' · <span class="dot dot-amarillo"></span>alerta' : '') +
+          `</span></div></div>`;
+
+        if (p.lat && p.lng) {
+          const icon = L.divIcon({ html: anilloSVG(p), iconSize: [52, 52], iconAnchor: [26, 26] });
+          L.marker([p.lat, p.lng], { icon })
+            .bindPopup(`<b>${p.nombre}</b><br>${p.hechas}/${p.requeridas} pasadas hoy<br>Estado: ${p.alerta}`)
+            .addTo(capaMarcadores);
+          bounds.push([p.lat, p.lng]);
+        }
+      });
+
+      document.getElementById('secciones').innerHTML = listaHtml;
+      if (bounds.length) map.fitBounds(bounds, { padding: [50, 50], maxZoom: 17 });
+    }
+
+    function renderKPIs(mapa, analitica) {
+      document.getElementById('kpis').innerHTML =
+        kpi(mapa.jornadas_abiertas, 'Jornadas activas') +
+        kpi(mapa.jornadas_hoy, 'Jornadas hoy') +
+        kpi(mapa.secciones_completas + '/' + mapa.secciones_totales, 'Completas hoy') +
+        kpi(analitica.resumen.total_novedades, 'Novedades (30d)', analitica.resumen.total_novedades > 0 ? 'warning' : '') +
+        kpi(analitica.resumen.alertas_rojas, 'Alertas rojas (30d)', analitica.resumen.alertas_rojas > 0 ? 'danger' : '');
+    }
+
+    function renderTodo() {
+      if (!ultimoMapa || !ultimaAnalitica) return;
+      document.getElementById('meta').textContent = 'Actualizado ' + new Date().toLocaleTimeString() + ' · ' + (ultimoMapa.fecha || new Date().toLocaleDateString());
+      renderKPIs(ultimoMapa, ultimaAnalitica);
+      renderMapa(ultimoMapa);
+      renderRanking('rankGuardias', ultimaAnalitica.ranking_guardias);
+      renderRanking('rankAreas', ultimaAnalitica.ranking_areas);
+      renderHoraChart(ultimaAnalitica.heatmap_horario);
+      renderCategorias(ultimaAnalitica.top_categorias);
+      poblarFiltrosFotos(ultimaAnalitica);
+    }
+
+    function aplicarBadgeFuente() {
+      const badge = document.getElementById('badgeFuente');
+      const btn = document.getElementById('btnFuente');
+      if (modoDemo) {
+        badge.textContent = 'DATOS DE DEMOSTRACIÓN';
+        badge.className = 'badge badge-demo';
+        btn.textContent = 'Ver datos reales';
+      } else {
+        badge.textContent = 'DATOS EN VIVO';
+        badge.className = 'badge badge-live';
+        btn.textContent = 'Ver datos demo';
+      }
+    }
+
+    function alternarFuente() {
+      modoDemo = !modoDemo;
+      cargarTodo();
+    }
+
+    async function cargarTodo() {
+      aplicarBadgeFuente();
+      if (modoDemo) {
+        ultimoMapa = DemoData.mapaDemo();
+        ultimaAnalitica = DemoData.agregarAnalitica(30);
+        renderTodo();
+        cargarFotos();
+        cargarJornadas();
+        return;
+      }
+      document.getElementById('meta').textContent = 'Cargando…';
+      try {
+        const [rMapa, rAnalitica] = await Promise.all([
+          fetch(window.BACKEND_URL + '?data=resumen').then((r) => r.json()),
+          fetch(window.BACKEND_URL + '?data=analitica&dias=30').then((r) => r.json()),
+        ]);
+        if (!rMapa.ok || !rAnalitica.ok) throw new Error('respuesta_invalida');
+        ultimoMapa = rMapa;
+        ultimaAnalitica = rAnalitica;
+        renderTodo();
+        cargarFotos();
+        cargarJornadas();
+      } catch (e) {
+        document.getElementById('meta').textContent = 'No se pudo conectar con el backend (¿ya redesplegaste Code.gs con el endpoint de analítica?)';
+      }
+    }
+
+    // ---- Íconos vectoriales (sin emojis) ----
+    function iconoCamara(color) {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="${color || '#fff'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 8h3l1.6-2.2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.3" r="3"/></svg>`;
+    }
+    function iconoBandera() {
+      return `<svg viewBox="0 0 24 24" fill="#fff"><path d="M6 21V4h1l12 4.5L7 13V4"/></svg>`;
+    }
+
+    // ---- Fotos de las rondas ----
+    function fotoThumb(url, ancho) {
+      const m = String(url || '').match(/\/file\/d\/([^/]+)/);
+      if (!m) return url; // ya es una URL de imagen directa (p.ej. demo)
+      return `https://drive.google.com/thumbnail?id=${m[1]}&sz=w${ancho || 300}`;
+    }
+
+    function repoblarSelect_(select, opciones) {
+      // Reconstruye las <option> preservando la selección actual si sigue existiendo.
+      // Necesario porque los nombres/códigos pueden cambiar al alternar demo/real
+      // (ej. "Juan Pérez" del demo vs "Juan Perez" real) — repoblar una sola vez
+      // dejaba el filtro apuntando a un valor que ya no existe en la fuente activa.
+      const actual = select.value;
+      const primera = select.options[0] ? select.options[0].outerHTML : '';
+      select.innerHTML = primera + opciones.map(([valor, texto]) => `<option value="${valor}">${texto}</option>`).join('');
+      if (opciones.some(([valor]) => valor === actual)) select.value = actual;
+    }
+
+    function poblarFiltrosFotos(analitica) {
+      const selGuardia = document.getElementById('filtroGuardia');
+      const selSeccion = document.getElementById('filtroSeccion');
+      const selCategoria = document.getElementById('filtroCategoria');
+      const selHora = document.getElementById('filtroHora');
+
+      repoblarSelect_(selGuardia, analitica.ranking_guardias.map((g) => [g.nombre, g.nombre]));
+      if (ultimoMapa) repoblarSelect_(selSeccion, ultimoMapa.puntos.map((p) => [p.codigo_seccion, p.nombre]));
+      if (!selCategoria.dataset.poblado) {
+        Object.keys(LABELS_CATEGORIA).forEach((k) => selCategoria.insertAdjacentHTML('beforeend', `<option value="${k}">${LABELS_CATEGORIA[k]}</option>`));
+        selCategoria.dataset.poblado = '1';
+      }
+      if (!selHora.dataset.poblado) {
+        for (let h = 0; h < 24; h++) selHora.insertAdjacentHTML('beforeend', `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`);
+        selHora.dataset.poblado = '1';
+      }
+    }
+
+    function leerFiltros() {
+      return {
+        dias: 30,
+        guardia: document.getElementById('filtroGuardia').value,
+        seccion: document.getElementById('filtroSeccion').value,
+        categoria: document.getElementById('filtroCategoria').value,
+        fecha: document.getElementById('filtroFecha').value,
+        hora: document.getElementById('filtroHora').value,
+      };
+    }
+
+    function fechaLocalYMD(d) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    // Un solo set de filtros maneja tanto la galería de fotos como la línea de tiempo.
+    function aplicarFiltros() {
+      cargarFotos();
+      cargarJornadas();
+    }
+
+    async function cargarFotos() {
+      const filtros = leerFiltros();
+      const grid = document.getElementById('fotoGrid');
+      grid.innerHTML = '<div class="rank-empty">Cargando fotos…</div>';
+      let data;
+      if (modoDemo) {
+        data = DemoData.filtrarFotos(filtros);
+      } else {
+        try {
+          const params = Object.assign({ data: 'fotos' }, filtros);
+          Object.keys(params).forEach((k) => { if (params[k] === '') delete params[k]; });
+          const qs = new URLSearchParams(params).toString();
+          data = await fetch(window.BACKEND_URL + '?' + qs).then((r) => r.json());
+        } catch (e) {
+          grid.innerHTML = '<div class="rank-empty">No se pudo conectar con el backend.</div>';
+          return;
+        }
+      }
+      renderFotos(data.fotos || []);
+    }
+
+    function renderFotos(lista) {
+      const grid = document.getElementById('fotoGrid');
+      if (!lista.length) { grid.innerHTML = '<div class="rank-empty">No hay fotos que coincidan con los filtros.</div>'; return; }
+      window.__fotosActuales = lista;
+      grid.innerHTML = lista.map((f, idx) => {
+        const fecha = new Date(f.timestamp);
+        const fechaTxt = isNaN(fecha) ? '' : fecha.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        const hayNovedad = f.tipo_novedad && f.tipo_novedad !== 'ok';
+        return `<div class="foto-card" onclick="abrirFotoModal(${idx})">
+          <img src="${fotoThumb(f.foto_area_url, 300)}" alt="Foto ${f.seccion}" loading="lazy" />
+          ${hayNovedad ? `<div class="flag-mini">${iconoBandera()}</div>` : ''}
+          <div class="meta"><b>${f.guardia}</b><span>${f.seccion} · ${fechaTxt}</span></div>
+        </div>`;
+      }).join('');
+    }
+
+    function abrirFotoModal(idx) {
+      const f = (window.__fotosActuales || [])[idx];
+      if (!f) return;
+      const fecha = new Date(f.timestamp);
+      const fechaTxt = isNaN(fecha) ? '' : fecha.toLocaleString('es-AR', { dateStyle: 'medium', timeStyle: 'short' });
+      const hayNovedad = f.tipo_novedad && f.tipo_novedad !== 'ok';
+      document.getElementById('fotoModalTitulo').textContent = `${f.seccion} · pasada ${f.pasada_nro}`;
+      document.getElementById('fotoModalSub').textContent = `${f.guardia} · ${fechaTxt}`;
+      document.getElementById('fotoModalImg').src = fotoThumb(f.foto_area_url, 900);
+      document.getElementById('fotoModalNota').innerHTML = hayNovedad
+        ? `<span class="pill-danger" style="margin-right:6px;">${labelCategoria(f.tipo_novedad)}</span>${f.comentario_novedad || ''}`
+        : 'Todo OK — sin novedad reportada.';
+      document.getElementById('overlayFoto').classList.remove('oculto');
+    }
+
+    function cerrarFotoModal() {
+      document.getElementById('overlayFoto').classList.add('oculto');
+    }
+
+    // ---- Línea de tiempo de jornada ----
+    let checkinsJornadaActual = [];
+
+    async function cargarJornadas() {
+      const sel = document.getElementById('selectJornada');
+      const seleccionPrevia = sel.value;
+      const filtros = leerFiltros();
+      let data;
+      if (modoDemo) {
+        data = DemoData.listarJornadas(30);
+      } else {
+        try {
+          data = await fetch(window.BACKEND_URL + '?data=jornadas&dias=30').then((r) => r.json());
+        } catch (e) {
+          sel.innerHTML = '<option value="">No se pudo conectar con el backend</option>';
+          return;
+        }
+      }
+      let jornadas = data.jornadas || [];
+      // Guardia y fecha acotan qué jornadas aparecen; área/categoría/hora acotan
+      // los puntos DENTRO de la jornada elegida (se aplican en cargarJornadaDetalle).
+      if (filtros.guardia) jornadas = jornadas.filter((j) => j.guardia === filtros.guardia);
+      if (filtros.fecha) jornadas = jornadas.filter((j) => fechaLocalYMD(new Date(j.inicio)) === filtros.fecha);
+
+      if (!jornadas.length) {
+        sel.innerHTML = '<option value="">Sin jornadas que coincidan con los filtros</option>';
+        document.getElementById('timelineMeta').textContent = '';
+        document.getElementById('timelineWrap').innerHTML = '<div class="rank-empty">Sin jornadas que coincidan con los filtros.</div>';
+        document.getElementById('timelineDetalle').innerHTML = '';
+        return;
+      }
+      sel.innerHTML = jornadas.map((j) => {
+        const f = new Date(j.inicio);
+        const fechaTxt = isNaN(f) ? '' : f.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        return `<option value="${j.id_jornada}">${j.guardia} — ${fechaTxt}${j.estado === 'abierta' ? ' (en curso)' : ''}</option>`;
+      }).join('');
+      // Mantiene la jornada elegida por el usuario si sigue existiendo; si no, cae a la más reciente.
+      const sigueExistiendo = jornadas.some((j) => j.id_jornada === seleccionPrevia);
+      const idAUsar = sigueExistiendo ? seleccionPrevia : jornadas[0].id_jornada;
+      sel.value = idAUsar;
+      cargarJornadaDetalle(idAUsar);
+    }
+
+    async function cargarJornadaDetalle(idJornada) {
+      if (!idJornada) return;
+      const wrap = document.getElementById('timelineWrap');
+      wrap.innerHTML = '<div class="rank-empty">Cargando línea de tiempo…</div>';
+      document.getElementById('timelineDetalle').innerHTML = '';
+
+      let data;
+      if (modoDemo) {
+        data = DemoData.jornadaDetalle(idJornada);
+      } else {
+        try {
+          data = await fetch(window.BACKEND_URL + '?data=jornada_detalle&id_jornada=' + encodeURIComponent(idJornada)).then((r) => r.json());
+        } catch (e) {
+          wrap.innerHTML = '<div class="rank-empty">No se pudo conectar con el backend.</div>';
+          return;
+        }
+      }
+      if (!data.ok) { wrap.innerHTML = `<div class="rank-empty">${data.error === 'jornada_inexistente' ? 'Esa jornada ya no existe.' : 'No se pudo cargar la jornada.'}</div>`; return; }
+
+      const todos = data.checkins || [];
+      const filtros = leerFiltros();
+      const checkins = todos.filter((c) => {
+        if (filtros.seccion && c.codigo_seccion !== filtros.seccion) return false;
+        if (filtros.categoria) {
+          const cats = String(c.tipo_novedad || '').split(',').map((s) => s.trim());
+          if (!cats.includes(filtros.categoria)) return false;
+        }
+        if (filtros.hora !== '' && new Date(c.timestamp).getHours() !== Number(filtros.hora)) return false;
+        return true;
+      });
+
+      renderTimeline(data.jornada, checkins, todos.length);
+    }
+
+    function renderTimeline(jornada, checkins, totalSinFiltrar) {
+      checkinsJornadaActual = checkins;
+      const wrap = document.getElementById('timelineWrap');
+      const meta = document.getElementById('timelineMeta');
+
+      const inicio = new Date(jornada.inicio);
+      const fin = jornada.fin ? new Date(jornada.fin) : new Date();
+      const rango = Math.max(fin - inicio, 60000);
+
+      meta.textContent = `${jornada.guardia} · ${inicio.toLocaleString('es-AR', { day: '2-digit', month: '2-digit' })} · ` +
+        `${inicio.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })} – ${fin.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}`;
+
+      if (!checkins.length) {
+        wrap.innerHTML = totalSinFiltrar > 0
+          ? '<div class="rank-empty">Ningún check-in de esta jornada coincide con los filtros de área/categoría/horario.</div>'
+          : '<div class="rank-empty">Esta jornada todavía no tiene check-ins registrados.</div>';
+        return;
+      }
+
+      wrap.innerHTML = '<div class="timeline-track" id="timelineTrack"></div><div class="timeline-horas" id="timelineHoras"></div>';
+      const track = document.getElementById('timelineTrack');
+      const horas = document.getElementById('timelineHoras');
+      const clusterPop = document.createElement('div');
+      clusterPop.id = 'clusterPop';
+      clusterPop.className = 'cluster-pop oculto';
+      clusterPop.addEventListener('mouseenter', cancelarOcultarClusterPop);
+      clusterPop.addEventListener('mouseleave', ocultarClusterPopDiferido);
+      wrap.appendChild(clusterPop);
+
+      // Agrupa check-ins muy cercanos en el tiempo: si no, sus círculos se pisan
+      // unos con otros en la línea y quedan ilegibles.
+      const UMBRAL_PCT = 2.2;
+      const grupos = [];
+      checkins.forEach((c, idx) => {
+        const pct = Math.min(100, Math.max(0, ((new Date(c.timestamp) - inicio) / rango) * 100));
+        const item = { ...c, idx, pct };
+        const ultimo = grupos[grupos.length - 1];
+        if (ultimo && pct - ultimo.pct < UMBRAL_PCT) ultimo.items.push(item);
+        else grupos.push({ pct, items: [item] });
+      });
+      gruposTimelineActual = grupos;
+
+      track.innerHTML = grupos.map((g, gi) => {
+        if (g.items.length === 1) {
+          const c = g.items[0];
+          const hayNovedad = c.tipo_novedad && c.tipo_novedad !== 'ok';
+          return `<div class="timeline-punto tp-${c.estado_alerta}" style="left:${g.pct}%" onclick="seleccionarPuntoTimeline(${c.idx})" title="${c.seccion} · ${new Date(c.timestamp).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}">
+            ${iconoCamara()}
+            ${hayNovedad ? `<div class="timeline-flag">${iconoBandera()}</div>` : ''}
+          </div>`;
+        }
+        const rank = { verde: 0, amarillo: 1, rojo: 2 };
+        const peor = g.items.reduce((p, c) => (rank[c.estado_alerta] > rank[p] ? c.estado_alerta : p), 'verde');
+        const hayAlgunaNovedad = g.items.some((c) => c.tipo_novedad && c.tipo_novedad !== 'ok');
+        return `<div class="timeline-punto timeline-cluster tp-${peor}" style="left:${g.pct}%"
+          onmouseenter="mostrarClusterPop(${gi})" onmouseleave="ocultarClusterPopDiferido()"
+          onclick="event.stopPropagation(); mostrarClusterPop(${gi})" title="${g.items.length} check-ins en este momento">
+          <span class="cluster-count">${g.items.length}</span>
+          ${hayAlgunaNovedad ? `<div class="timeline-flag">${iconoBandera()}</div>` : ''}
+        </div>`;
+      }).join('');
+
+      const marcas = 6;
+      let horasHtml = '';
+      for (let i = 0; i <= marcas; i++) {
+        const t = new Date(inicio.getTime() + (rango * i) / marcas);
+        horasHtml += `<span style="left:${(i / marcas) * 100}%">${t.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}</span>`;
+      }
+      horas.innerHTML = horasHtml;
+
+      seleccionarPuntoTimeline(checkins.length - 1);
+    }
+
+    let gruposTimelineActual = [];
+    let clusterPopTimer = null;
+
+    function mostrarClusterPop(gi) {
+      clearTimeout(clusterPopTimer);
+      const grupo = gruposTimelineActual[gi];
+      const pop = document.getElementById('clusterPop');
+      if (!grupo || !pop) return;
+
+      pop.innerHTML = grupo.items.map((c) => {
+        const hayNovedad = c.tipo_novedad && c.tipo_novedad !== 'ok';
+        const hora = new Date(c.timestamp).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+        return `<div class="fila" onclick="seleccionarPuntoTimeline(${c.idx}); cerrarClusterPop();">
+          <span class="dot dot-${c.estado_alerta}"></span>
+          <span>${hora} · ${c.seccion}${hayNovedad ? ' — ' + labelCategoria(c.tipo_novedad) : ''}</span>
+        </div>`;
+      }).join('');
+
+      const track = document.getElementById('timelineTrack');
+      const wrap = document.getElementById('timelineWrap');
+      const trackRect = track.getBoundingClientRect();
+      const wrapRect = wrap.getBoundingClientRect();
+      const leftPx = (trackRect.left - wrapRect.left) + (grupo.pct / 100) * trackRect.width;
+      pop.style.left = Math.max(0, Math.min(leftPx, wrapRect.width - 220)) + 'px';
+      pop.style.top = (trackRect.top - wrapRect.top + trackRect.height + 10) + 'px';
+      pop.classList.remove('oculto');
+    }
+
+    function ocultarClusterPopDiferido() {
+      clusterPopTimer = setTimeout(cerrarClusterPop, 220);
+    }
+
+    function cancelarOcultarClusterPop() {
+      clearTimeout(clusterPopTimer);
+    }
+
+    function cerrarClusterPop() {
+      const pop = document.getElementById('clusterPop');
+      if (pop) pop.classList.add('oculto');
+    }
+
+    function seleccionarPuntoTimeline(idx) {
+      const c = checkinsJornadaActual[idx];
+      if (!c) return;
+      document.querySelectorAll('.timeline-punto').forEach((el, i) => el.classList.toggle('seleccionado', i === idx));
+
+      const hayNovedad = c.tipo_novedad && c.tipo_novedad !== 'ok';
+      const fecha = new Date(c.timestamp);
+      const fechaTxt = isNaN(fecha) ? '' : fecha.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+
+      document.getElementById('timelineDetalle').innerHTML = `
+        <img src="${fotoThumb(c.foto_area_url, 600)}" alt="Foto ${c.seccion}" />
+        <div class="info">
+          <h3>${c.seccion} · pasada ${c.pasada_nro} · ${fechaTxt}</h3>
+          ${hayNovedad
+            ? `<p><span class="pill-danger" style="margin-right:6px;">${labelCategoria(c.tipo_novedad)}</span>${c.comentario_novedad || 'Sin comentario adicional.'}</p>`
+            : '<p><span class="dot dot-verde"></span>Todo OK — sin novedad reportada.</p>'}
+        </div>`;
+    }
+
+    // ---- Asistente inteligente ----
+    function agregarBurbuja(texto, tipo) {
+      const log = document.getElementById('chatLog');
+      const vacio = log.querySelector('.chat-empty');
+      if (vacio) vacio.remove();
+      const div = document.createElement('div');
+      div.className = 'burbuja ' + (tipo === 'user' ? 'burbuja-user' : tipo === 'error' ? 'burbuja-error' : 'burbuja-ia');
+      div.textContent = texto;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    function mensajeErrorIA(codigo) {
+      switch (codigo) {
+        case 'ia_no_configurada': return 'El asistente todavía no está activado: falta configurar OPENAI_API_KEY en las Propiedades del script de Apps Script (ver backend/README.md).';
+        case 'limite_diario_alcanzado': return 'Se alcanzó el límite de preguntas de hoy. Probá de nuevo mañana.';
+        case 'falta_pregunta': return 'Escribí una pregunta primero.';
+        case 'error_ia': return 'Hubo un error consultando la IA. Intentá de nuevo en un momento.';
+        default: return 'No se pudo conectar con el backend. Verificá que Code.gs esté redesplegado.';
+      }
+    }
+
+    async function enviarPregunta(ev) {
+      ev.preventDefault();
+      if (preguntandoIA) return false;
+      const input = document.getElementById('chatInput');
+      const pregunta = input.value.trim();
+      if (!pregunta) return false;
+
+      agregarBurbuja(pregunta, 'user');
+      input.value = '';
+
+      // El asistente consulta el backend real: si el panel está en modo demo,
+      // avisamos en vez de responder con números que no coinciden con lo que se ve en pantalla.
+      if (modoDemo) {
+        agregarBurbuja('Estás viendo datos de demostración. Tocá "Ver datos reales" arriba para usar el asistente sobre los datos reales del backend (si no, los números no van a coincidir con lo que ves en el panel).', 'error');
+        return false;
+      }
+
+      preguntandoIA = true;
+      document.getElementById('chatBtn').disabled = true;
+
+      try {
+        const resp = await fetch(window.BACKEND_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' }, // simple request: evita preflight CORS
+          body: JSON.stringify({ accion: 'preguntar_ia', pregunta, dias: 30 }),
+        });
+        const data = await resp.json();
+        if (data.ok) agregarBurbuja(data.respuesta, 'ia');
+        else agregarBurbuja(mensajeErrorIA(data.error) + (data.detalle ? '\n\nDetalle técnico: ' + data.detalle : ''), 'error');
+      } catch (e) {
+        agregarBurbuja(mensajeErrorIA(null), 'error');
+      } finally {
+        preguntandoIA = false;
+        document.getElementById('chatBtn').disabled = false;
+      }
+      return false;
+    }
+
+    function preguntarSugerida(texto) {
+      document.getElementById('chatInput').value = texto;
+      enviarPregunta({ preventDefault() {} });
+    }
+
+    // ---- Informe técnico ----
+    function abrirInforme() {
+      if (!ultimaAnalitica) return;
+      const a = ultimaAnalitica;
+      document.getElementById('rangoInforme').textContent =
+        `Del ${a.desde} al ${a.hasta} (${a.periodo_dias} días)` + (a.demo ? ' · datos de demostración' : '');
+
+      document.getElementById('hallazgos').innerHTML = [
+        ['Guardia con más incidencias', a.resumen.guardia_critico || '—'],
+        ['Área con más eventos', a.resumen.area_critica || '—'],
+        ['Horario más crítico', a.resumen.horario_critico || '—'],
+      ].map(([k, v]) => `<div class="hallazgo"><span class="k">${k}</span><span class="v">${v}</span></div>`).join('');
+
+      document.getElementById('tablaGuardias').innerHTML = a.ranking_guardias.map((g) =>
+        `<tr><td>${g.nombre}</td><td>${g.checkins}</td><td>${g.novedades}</td><td>${g.rojas}</td><td>${g.amarillas}</td></tr>`
+      ).join('') || '<tr><td colspan="5">Sin datos.</td></tr>';
+
+      document.getElementById('tablaAreas').innerHTML = a.ranking_areas.map((s) =>
+        `<tr><td>${s.nombre}</td><td>${s.checkins}</td><td>${s.novedades}</td><td>${s.rojas}</td><td>${s.amarillas}</td></tr>`
+      ).join('') || '<tr><td colspan="5">Sin datos.</td></tr>';
+
+      document.getElementById('tablaEventos').innerHTML = a.eventos_recientes.map((e) => {
+        const f = new Date(e.timestamp);
+        const fechaTxt = isNaN(f) ? '' : f.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        return `<tr><td>${fechaTxt}</td><td>${e.guardia}</td><td>${e.seccion}</td><td>${labelCategoria(e.tipo)}</td><td>${e.alerta}</td></tr>`;
+      }).join('') || '<tr><td colspan="5">Sin eventos.</td></tr>';
+
+      document.getElementById('pieInforme').textContent =
+        `Total: ${a.resumen.total_checkins} check-ins · ${a.resumen.total_novedades} novedades · ${a.resumen.alertas_rojas} alertas rojas · ${a.resumen.alertas_amarillas} alertas amarillas.`;
+
+      document.getElementById('overlayInforme').classList.remove('oculto');
+    }
+
+    function cerrarInforme() {
+      document.getElementById('overlayInforme').classList.add('oculto');
+    }
+
+    initMap();
+    aplicarBadgeFuente();
+    cargarTodo();
+    setInterval(cargarTodo, 30000);
+  </script>
+</body>
+</html>

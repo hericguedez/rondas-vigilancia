@@ -1,0 +1,4 @@
+id_vigilante,nombre,pin,rol,email,estado,foto_referencia_url
+V001,Juan Perez,1234,guardia,,activo,
+V002,Maria Gomez,5678,guardia,,activo,
+S001,Supervisor,0000,supervisor,,activo,

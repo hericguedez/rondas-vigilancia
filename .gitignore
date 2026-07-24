@@ -1,0 +1,19 @@
+# Dependencias
+node_modules/
+
+# Builds y cachés de Expo
+app/dist/
+.expo/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Config local del editor / agente
+.claude/
+
+# Sistema
+.DS_Store
+Thumbs.db
+*.log

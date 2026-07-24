@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Generador de QR — 2 Zonas</title>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f8fafc; color: #0f172a; margin: 0; padding: 24px; }
+    h1 { font-size: 22px; }
+    .row { margin: 14px 0; }
+    input { width: 100%; max-width: 560px; padding: 12px; font-size: 15px;
+      border: 1px solid #cbd5e1; border-radius: 8px; }
+    button { background: #0ea5e9; color: #fff; border: none; padding: 12px 20px;
+      border-radius: 8px; font-weight: 700; cursor: pointer; margin-top: 10px; }
+    .qrs { display: flex; gap: 40px; flex-wrap: wrap; margin-top: 30px; }
+    .qr { text-align: center; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px; background: #fff; }
+    .qr h2 { font-size: 18px; margin: 0 0 4px; }
+    .qr .url { font-size: 11px; color: #64748b; word-break: break-all; max-width: 240px; margin: 10px auto 0; }
+    .muted { color: #64748b; font-size: 13px; }
+    @media print { button, input, .instr { display: none; } body { background: #fff; } }
+  </style>
+</head>
+<body>
+  <h1>Generador de QR — 2 Zonas de prueba</h1>
+  <div class="instr">
+    <div class="row">
+      <label class="muted">Pegá la URL base de tu <strong>index.html</strong> en GitHub Pages
+        (ej: <code>https://tuusuario.github.io/rondas/index.html</code>)</label><br/>
+      <input id="base" type="text" placeholder="https://tuusuario.github.io/rondas/index.html" />
+    </div>
+    <button onclick="generar()">Generar los 2 QR</button>
+    <p class="muted">Después usá Ctrl+P para imprimir solo los QR (los controles se ocultan al imprimir).</p>
+  </div>
+
+  <div class="qrs" id="salida"></div>
+
+  <script>
+    var ZONAS = [
+      { codigo: 'Z1', nombre: 'Zona 1 - Porton principal' },
+      { codigo: 'Z2', nombre: 'Zona 2 - Deposito trasero' }
+    ];
+
+    function generar() {
+      var base = document.getElementById('base').value.trim();
+      if (!base) { alert('Pegá la URL base primero.'); return; }
+      var sep = base.indexOf('?') >= 0 ? '&' : '?';
+      var out = document.getElementById('salida');
+      out.innerHTML = '';
+
+      ZONAS.forEach(function (z) {
+        var url = base + sep + 'zona=' + z.codigo;
+        var qr = qrcode(0, 'M');
+        qr.addData(url);
+        qr.make();
+        var div = document.createElement('div');
+        div.className = 'qr';
+        div.innerHTML = '<h2>' + z.nombre + '</h2>' +
+          '<div class="muted">Código: ' + z.codigo + '</div>' +
+          qr.createImgTag(6, 8) +
+          '<div class="url">' + url + '</div>';
+        out.appendChild(div);
+      });
+    }
+  </script>
+</body>
+</html>

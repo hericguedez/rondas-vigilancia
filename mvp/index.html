@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Check-in de Ronda</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a; color: #e2e8f0; min-height: 100vh;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .card {
+      background: #1e293b; border-radius: 16px; padding: 28px 24px;
+      width: 100%; max-width: 380px; box-shadow: 0 10px 40px rgba(0,0,0,.4);
+    }
+    h1 { font-size: 20px; margin: 0 0 4px; }
+    .zona { color: #38bdf8; font-weight: 700; font-size: 16px; margin-bottom: 20px; }
+    label { display: block; font-size: 13px; color: #94a3b8; margin: 14px 0 6px; }
+    input {
+      width: 100%; padding: 14px; border-radius: 10px; border: 1px solid #334155;
+      background: #0f172a; color: #e2e8f0; font-size: 16px;
+    }
+    input:focus { outline: none; border-color: #38bdf8; }
+    button {
+      width: 100%; margin-top: 22px; padding: 15px; border: none; border-radius: 10px;
+      background: #38bdf8; color: #0f172a; font-size: 16px; font-weight: 700; cursor: pointer;
+    }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .gps { font-size: 12px; margin-top: 14px; color: #64748b; text-align: center; }
+    .msg { margin-top: 18px; padding: 14px; border-radius: 10px; font-size: 14px; text-align: center; display: none; }
+    .msg.ok { background: #052e16; color: #4ade80; display: block; }
+    .msg.warn { background: #422006; color: #fbbf24; display: block; }
+    .msg.err { background: #450a0a; color: #f87171; display: block; }
+    .spin { display:inline-block; width:14px; height:14px; border:2px solid #0f172a; border-top-color:transparent; border-radius:50%; animation:s .7s linear infinite; vertical-align:-2px; margin-right:6px;}
+    @keyframes s { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Check-in de Ronda</h1>
+    <div class="zona" id="zonaLabel">Zona: —</div>
+
+    <label for="usuario">Usuario</label>
+    <input id="usuario" type="text" autocomplete="username" inputmode="text" placeholder="ej: guardia1" />
+
+    <label for="clave">Clave</label>
+    <input id="clave" type="password" autocomplete="current-password" inputmode="numeric" placeholder="••••" />
+
+    <button id="btn" onclick="enviar()">Registrar check-in</button>
+    <div class="gps" id="gps">Se pedirá tu ubicación GPS al registrar.</div>
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <script>
+    // ====== CONFIG: pegá acá tu URL /exec del Apps Script desplegado ======
+    var SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwRGyMObIwDU1x92uOO4oZ7j4UyGD3BeGqM5l53zpmqynrMePl0pyFJof1cskQn4Ad9eQ/exec";
+    // =====================================================================
+
+    // Leer la zona del QR: ...index.html?zona=Z1
+    var params = new URLSearchParams(location.search);
+    var zona = params.get('zona') || '';
+    document.getElementById('zonaLabel').textContent = 'Zona: ' + (zona || '(sin zona en el QR)');
+
+    function showMsg(text, cls) {
+      var m = document.getElementById('msg');
+      m.className = 'msg ' + cls;
+      m.innerHTML = text;
+    }
+
+    function getGPS() {
+      return new Promise(function (resolve) {
+        if (!navigator.geolocation) { resolve({ lat: null, lng: null }); return; }
+        navigator.geolocation.getCurrentPosition(
+          function (pos) { resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }); },
+          function () { resolve({ lat: null, lng: null }); }, // si niega permiso, seguimos sin GPS
+          { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+        );
+      });
+    }
+
+    async function enviar() {
+      var usuario = document.getElementById('usuario').value.trim();
+      var clave = document.getElementById('clave').value.trim();
+      var btn = document.getElementById('btn');
+
+      if (!zona) { showMsg('Este link no tiene zona. Escaneá el QR de la zona.', 'err'); return; }
+      if (!usuario || !clave) { showMsg('Completá usuario y clave.', 'err'); return; }
+
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spin"></span>Obteniendo GPS...';
+      document.getElementById('msg').className = 'msg';
+
+      var coords = await getGPS();
+      btn.innerHTML = '<span class="spin"></span>Registrando...';
+
+      try {
+        var res = await fetch(SCRIPT_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // evita preflight CORS
+          body: JSON.stringify({
+            accion: 'checkin',
+            usuario: usuario, clave: clave, zona: zona,
+            lat: coords.lat, lng: coords.lng
+          })
+        });
+        var data = await res.json();
+
+        if (data.ok) {
+          var extra = data.estado === 'amarillo' ? ' (⚠️ fuera de rango GPS)' : '';
+          var cls = data.estado === 'amarillo' ? 'warn' : 'ok';
+          showMsg('✅ Check-in registrado<br>' + data.zona + '<br>' + data.hora + extra, cls);
+          document.getElementById('clave').value = '';
+        } else {
+          showMsg('❌ ' + (data.error || 'No se pudo registrar'), 'err');
+        }
+      } catch (err) {
+        showMsg('❌ Error de red. Revisá la conexión.', 'err');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Registrar check-in';
+      }
+    }
+  </script>
+</body>
+</html>
