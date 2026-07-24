@@ -83,8 +83,7 @@ Incluye:
   con foto y novedad si la hubo.
 - **Asistente inteligente**: preguntas en lenguaje natural sobre los datos
   (ej. "¿qué guardia tiene más problemas?"). *Solo responde con datos
-  reales* — no funciona en modo demo (evita mostrar números que no
-  coincidan con lo que se ve en pantalla).
+  reales* — no funciona en modo demo.
 - **Informe técnico**: botón arriba a la derecha, genera un resumen
   imprimible / PDF con los hallazgos principales del período.
 
@@ -104,6 +103,8 @@ derecha.
 - Cualquier check-in que hagas **desde la app** sí queda guardado de
   verdad en el Google Sheet y vas a poder verlo en el dashboard tocando
   "Ver datos reales".
+- La base de datos completa (el Google Sheet) está acá:
+  **https://docs.google.com/spreadsheets/d/1ylNjSZk61cY2ziW197upUuleaBHR_2tZ-Hhdt57WrlA/edit?usp=sharing**
 
 ---
 
